@@ -70,10 +70,8 @@ impl Limits {
 }
 
 /// Vecteur `emb` initial : uniforme sur [-range ; range], quantifié (Apprentissage § 5).
-pub fn random_emb(rng: &mut Pcg64, cfg: &Config) -> Emb {
-    let r = cfg.learn.emb_init_range;
-    let scale = cfg.graph.emb_quant_scale;
-    std::array::from_fn(|_| quantize(rng.random_range(-r..=r), scale))
+pub fn random_emb(rng: &mut Pcg64, range: f32, scale: f32) -> Emb {
+    std::array::from_fn(|_| quantize(rng.random_range(-range..=range), scale))
 }
 
 pub struct MemStore {
@@ -85,9 +83,23 @@ pub struct MemStore {
     by_parts: HashMap<PartsKey, ConceptId>,
     children: HashMap<ConceptId, SmallVec<[ConceptId; 4]>>,
     dirty: Vec<bool>,
+    /// Concepts vivants par type, tenus à jour à chaque insertion, archivage ou réveil :
+    /// l'observation ne parcourt jamais le graphe.
+    kind_counts: [u64; KIND_COUNT],
     snapshot_dir: Option<PathBuf>,
     snapshot_seq: u64,
 }
+
+pub const KIND_COUNT: usize = 7;
+pub const KINDS: [Kind; KIND_COUNT] = [
+    Kind::Atom,
+    Kind::Chunk,
+    Kind::Context,
+    Kind::Class,
+    Kind::Template,
+    Kind::Proc,
+    Kind::Goal,
+];
 
 impl MemStore {
     /// Store neuf : les atomes `0..atom_count` existent dès le départ.
@@ -95,7 +107,13 @@ impl MemStore {
         let limits = Limits::from_config(cfg);
         let mut s = Self::empty(limits);
         for b in 0..limits.atom_count {
-            let mut atom = Concept::new(b, Kind::Atom, Parts::new(), random_emb(rng, cfg), 0);
+            let mut atom = Concept::new(
+                b,
+                Kind::Atom,
+                Parts::new(),
+                random_emb(rng, cfg.learn.emb_init_range, cfg.graph.emb_quant_scale),
+                0,
+            );
             atom.stats.protected = true; // un atome n'est jamais oublié (Oublier)
             s.push(atom);
         }
@@ -110,6 +128,7 @@ impl MemStore {
             by_parts: HashMap::new(),
             children: HashMap::new(),
             dirty: Vec::new(),
+            kind_counts: [0; KIND_COUNT],
             snapshot_dir: None,
             snapshot_seq: 0,
         }
@@ -130,7 +149,12 @@ impl MemStore {
     }
 
     pub fn live_count(&self) -> usize {
-        self.concepts.iter().filter(|c| c.is_some()).count()
+        self.kind_counts.iter().sum::<u64>() as usize
+    }
+
+    /// Concepts vivants d'un type.
+    pub fn count_of(&self, kind: Kind) -> u64 {
+        self.kind_counts[kind as usize]
     }
 
     pub fn archived_count(&self) -> usize {
@@ -201,6 +225,7 @@ impl MemStore {
         for &p in &c.parts {
             self.children.entry(p).or_default().push(id);
         }
+        self.kind_counts[c.kind as usize] += 1;
         self.concepts.push(Some(c));
         self.dirty.push(true);
         id
@@ -218,6 +243,7 @@ impl MemStore {
             return false;
         };
         c.stats.last_used = tick;
+        self.kind_counts[c.kind as usize] += 1;
         self.concepts[id as usize] = Some(c);
         self.dirty[id as usize] = true;
         true
@@ -266,6 +292,7 @@ impl MemStore {
             s.push(c);
             if !live {
                 let c = s.concepts[i].take().expect("vient d'être inséré");
+                s.kind_counts[c.kind as usize] -= 1;
                 s.archived.insert(id, c);
             }
         }
@@ -339,6 +366,7 @@ impl ConceptStore for MemStore {
             return;
         }
         if let Some(c) = self.concepts.get_mut(id as usize).and_then(Option::take) {
+            self.kind_counts[c.kind as usize] -= 1;
             self.archived.insert(id, c);
         }
     }
@@ -527,6 +555,11 @@ mod tests {
             let back = MemStore::from_bytes(&cfg, &bytes).unwrap();
             prop_assert_eq!(back.to_bytes().unwrap(), bytes);
             prop_assert_eq!(back.live_count(), s.live_count());
+            prop_assert_eq!(s.live_count(), s.iter().count());
+            for k in KINDS {
+                prop_assert_eq!(s.count_of(k), s.iter().filter(|c| c.kind == k).count() as u64);
+                prop_assert_eq!(back.count_of(k), s.count_of(k));
+            }
             prop_assert_eq!(back.archived_count(), s.archived_count());
         }
     }

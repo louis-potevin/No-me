@@ -1,8 +1,8 @@
 //! Moteur de Noème : la boucle principale (« Architecture globale ») et son état durable.
 //!
-//! M0 : un tick lit un octet et applique la mise à jour locale au niveau atome.
-//! Les autres étapes de la boucle (perception, prédiction, raisonnement, crédit,
-//! consolidation) sont branchées à leurs jalons.
+//! Un tick lit un octet : la Perception le reçoit (et ferme éventuellement des segments),
+//! puis la mise à jour locale au niveau atome est appliquée. Les autres étapes de la boucle
+//! (prédiction, raisonnement, crédit, consolidation) sont branchées à leurs jalons.
 
 use std::path::{Path, PathBuf};
 
@@ -10,12 +10,14 @@ use anyhow::{Context as _, bail};
 use noeme_core::hash::fnv1a64;
 use noeme_core::{ConceptId, Config, Tick};
 use noeme_env::Env;
+use noeme_perception::{Mode, Perception, PerceptionImage, Percepts};
 use noeme_store::{MemStore, write_atomic};
 use rand::SeedableRng;
 use rand_pcg::Pcg64;
 use serde::{Deserialize, Serialize};
 
 pub mod eval;
+pub mod train;
 
 pub struct Engine {
     pub cfg: Config,
@@ -23,6 +25,9 @@ pub struct Engine {
     /// RNG unique du moteur, passé explicitement (aucun `thread_rng`).
     pub rng: Pcg64,
     pub tick: Tick,
+    pub perception: Perception,
+    /// Learn pendant l'entraînement, Frozen pendant une mesure (`--frozen`).
+    pub mode: Mode,
     prev: Option<ConceptId>,
     snapshot_dir: Option<PathBuf>,
 }
@@ -35,19 +40,23 @@ struct EngineState {
     prev: Option<ConceptId>,
     rng: Pcg64,
     store: Vec<u8>,
+    perception: PerceptionImage,
 }
 
-const STATE_FORMAT: u32 = 1;
+const STATE_FORMAT: u32 = 2;
 
 impl Engine {
     pub fn new(cfg: Config, seed: u64) -> Self {
         let mut rng = Pcg64::seed_from_u64(seed);
         let store = MemStore::new(&cfg, &mut rng);
+        let perception = Perception::new(&cfg);
         Self {
             cfg,
             store,
             rng,
             tick: 0,
+            perception,
+            mode: Mode::Learn,
             prev: None,
             snapshot_dir: None,
         }
@@ -63,10 +72,15 @@ impl Engine {
         Pcg64::from_rng(&mut self.rng)
     }
 
-    /// Un tick : une unité d'entrée (un octet en M0).
-    pub fn step_byte(&mut self, byte: u8) -> anyhow::Result<()> {
+    /// Un tick : un octet d'entrée. Renvoie les percepts des segments fermés à ce tick.
+    pub fn step_byte(&mut self, byte: u8) -> anyhow::Result<Percepts> {
+        let percepts =
+            self.perception
+                .feed(&mut self.store, &mut self.rng, byte, self.tick, self.mode);
         let cur = ConceptId::from(byte);
-        noeme_learn::observe_atom(&mut self.store, self.prev, cur, self.tick);
+        if self.mode == Mode::Learn {
+            noeme_learn::observe_atom(&mut self.store, self.prev, cur, self.tick);
+        }
         self.prev = Some(cur);
         self.tick += 1;
         if self.tick.is_multiple_of(self.cfg.run.snapshot_every)
@@ -75,7 +89,24 @@ impl Engine {
             let path = dir.join(format!("engine-{:012}.bin", self.tick));
             self.save(&path)?;
         }
-        Ok(())
+        Ok(percepts)
+    }
+
+    /// Fin d'un flux (fichier, document) : ferme le dernier segment et coupe l'historique,
+    /// pour que rien ne relie deux flux indépendants.
+    pub fn end_stream(&mut self) -> Percepts {
+        self.prev = None;
+        self.perception
+            .end_stream(&mut self.store, &mut self.rng, self.tick, self.mode)
+    }
+
+    /// Lit un flux complet d'octets, puis le ferme.
+    pub fn read_stream(&mut self, bytes: &[u8]) -> anyhow::Result<u64> {
+        let mut n = 0;
+        for &b in bytes {
+            n += self.step_byte(b)?.len() as u64;
+        }
+        Ok(n + self.end_stream().len() as u64)
     }
 
     /// Lit le flux d'un environnement jusqu'à épuisement ou `max_ticks`.
@@ -89,6 +120,7 @@ impl Engine {
         while self.tick - start < max_ticks {
             let want = chunk.min((max_ticks - (self.tick - start)) as usize);
             let Some(bytes) = env.next_stream(want) else {
+                self.end_stream();
                 break;
             };
             for b in bytes {
@@ -105,6 +137,7 @@ impl Engine {
             prev: self.prev,
             rng: self.rng.clone(),
             store: self.store.to_bytes()?,
+            perception: self.perception.image(),
         };
         Ok(bincode::serde::encode_to_vec(
             &st,
@@ -122,11 +155,14 @@ impl Engine {
             bail!("format d'état inconnu : {}", st.format);
         }
         let store = MemStore::from_bytes(&cfg, &st.store)?;
+        let perception = Perception::from_image(&cfg, st.perception);
         Ok(Self {
             cfg,
             store,
             rng: st.rng,
             tick: st.tick,
+            perception,
+            mode: Mode::Learn,
             prev: st.prev,
             snapshot_dir: None,
         })

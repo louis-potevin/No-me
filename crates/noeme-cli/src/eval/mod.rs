@@ -7,6 +7,8 @@ use noeme_core::Config;
 
 use crate::{Engine, run_random};
 
+pub mod m1;
+
 pub struct Criterion {
     pub name: String,
     pub target: String,
@@ -18,6 +20,8 @@ pub struct Report {
     pub milestone: &'static str,
     pub seed: u64,
     pub criteria: Vec<Criterion>,
+    /// Mesures complémentaires (Markdown), affichées après le tableau.
+    pub notes: String,
 }
 
 impl Report {
@@ -37,6 +41,10 @@ impl Report {
             );
         }
         s += &format!("\nReproduire : `{command}`\n");
+        if !self.notes.is_empty() {
+            s += "\n";
+            s += &self.notes;
+        }
         s
     }
 }
@@ -116,5 +124,6 @@ pub fn m0(cfg_path: &Path, seed: u64, ticks: u64) -> anyhow::Result<Report> {
         milestone: "M0",
         seed,
         criteria,
+        notes: String::new(),
     })
 }

@@ -6,7 +6,9 @@
 //! - quand un compte dépasse `count_cap`, tous les comptes sont divisés par 2,
 //!   arrondi supérieur.
 //!
-//! Ordre total déterministe : compte décroissant, puis identifiant croissant.
+//! Ordre : compte décroissant ; à compte égal, l'entrée arrivée la première à ce compte
+//! reste devant (D-011). L'ordre ne dépend donc jamais de la valeur des identifiants :
+//! renommer les symboles par une bijection donne exactement les mêmes décisions.
 
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -53,7 +55,7 @@ impl SparseCounts {
         };
         self.bubble_up(pos);
         if self.items.len() > max_next {
-            // Le dernier est le plus faible (compte minimal, identifiant maximal à égalité).
+            // Le dernier est le plus faible : compte minimal, arrivé le dernier à égalité.
             self.items.pop();
         }
         if self.items.first().is_some_and(|(_, n)| *n > count_cap) {
@@ -67,25 +69,20 @@ impl SparseCounts {
         for (_, n) in self.items.iter_mut() {
             *n = n.div_ceil(2);
         }
+        // ceil(x/2) est croissante : l'ordre décroissant est conservé tel quel.
         self.total = self.items.iter().map(|(_, n)| *n).sum::<u32>() + other.div_ceil(2);
-        // L'arrondi peut créer des égalités : rétablir l'ordre secondaire par identifiant.
-        self.items
-            .sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     }
 
+    /// Remonte l'entrée `i` tant qu'elle dépasse strictement sa voisine de devant.
     fn bubble_up(&mut self, mut i: usize) {
-        while i > 0 && Self::before(self.items[i], self.items[i - 1]) {
+        while i > 0 && self.items[i].1 > self.items[i - 1].1 {
             self.items.swap(i, i - 1);
             i -= 1;
         }
     }
 
-    fn before(a: (ConceptId, u32), b: (ConceptId, u32)) -> bool {
-        a.1 > b.1 || (a.1 == b.1 && a.0 < b.0)
-    }
-
     pub fn is_sorted(&self) -> bool {
-        self.items.windows(2).all(|w| Self::before(w[0], w[1]))
+        self.items.windows(2).all(|w| w[0].1 >= w[1].1)
     }
 }
 
@@ -107,8 +104,21 @@ mod tests {
     }
 
     #[test]
+    fn ties_keep_arrival_order_not_id_order() {
+        let mut c = SparseCounts::default();
+        for x in [9, 2, 7] {
+            c.observe(x, 64, 65_535);
+        }
+        assert_eq!(c.items.as_slice(), &[(9, 1), (2, 1), (7, 1)]);
+        c.observe(7, 64, 65_535);
+        c.observe(2, 64, 65_535);
+        // 7 a atteint 2 avant 2 : il reste devant.
+        assert_eq!(c.items.as_slice(), &[(7, 2), (2, 2), (9, 1)]);
+    }
+
+    #[test]
     fn eviction_keeps_mass_in_total() {
-        // max_next = 2 : a=2, b=1, puis c=1 → c (id le plus grand à égalité) est retiré.
+        // max_next = 2 : a=2, b=1, puis c=1 → c (arrivé le dernier à égalité) est retiré.
         let mut c = SparseCounts::default();
         for x in [1, 1, 2, 3] {
             c.observe(x, 2, 65_535);

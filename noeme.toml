@@ -115,6 +115,9 @@ gen_stop_votes = 9
 gen_max_bytes = 512
 
 [env]                         # « Curriculum et environnements vérifiables »
+e1_dir = "envs/data/europarl_raw"   # rempli par envs/fetch_europarl.sh
+e1_train_share = 0.8          # découpage par fichier : 80 / 10 / 10
+e1_val_share = 0.1
 task_ratio = 0.3
 task_ratio_min = 0.1
 task_ratio_max = 0.7

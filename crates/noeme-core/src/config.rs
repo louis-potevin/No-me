@@ -172,6 +172,9 @@ pub struct Gen {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Env {
+    pub e1_dir: String,
+    pub e1_train_share: f64,
+    pub e1_val_share: f64,
     pub task_ratio: f64,
     pub task_ratio_min: f64,
     pub task_ratio_max: f64,
@@ -246,6 +249,12 @@ impl Config {
         )?;
         let e = &self.env;
         check(
+            e.e1_train_share > 0.0
+                && e.e1_val_share > 0.0
+                && e.e1_train_share + e.e1_val_share < 1.0,
+            "parts du découpage E1 invalides",
+        )?;
+        check(
             (e.task_ratio_min..=e.task_ratio_max).contains(&e.task_ratio),
             "task_ratio hors de sa plage",
         )?;
@@ -318,6 +327,8 @@ mod tests {
         assert_eq!(c.env.task_ratio, 0.3);
         assert_eq!(c.env.curriculum_window, 200);
         assert_eq!(c.store.wal_fsync_every, 1000);
+        assert_eq!(c.env.e1_train_share, 0.8);
+        assert_eq!(c.env.e1_val_share, 0.1);
     }
 
     #[test]

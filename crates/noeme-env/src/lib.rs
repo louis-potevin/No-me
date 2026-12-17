@@ -1,7 +1,14 @@
 //! Environnements vérifiables et curriculum (« Curriculum et environnements vérifiables »).
 //!
-//! M0 : l'interface commune et l'environnement d'octets aléatoires du critère de déterminisme.
-//! E1 à E6 arrivent avec leurs jalons.
+//! - interface commune [`Env`] ;
+//! - [`RandomBytes`] : flux aléatoire du critère de déterminisme (M0) ;
+//! - [`e1`] : lecture de texte, Europarl (M1–M3) ;
+//! - [`leak`] : garde contre la fuite des données de test.
+//!
+//! E2 à E6 arrivent avec leurs jalons.
+
+pub mod e1;
+pub mod leak;
 
 use noeme_core::Outcome;
 use rand::RngCore;

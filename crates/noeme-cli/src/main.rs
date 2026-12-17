@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::bail;
 use clap::{Parser, Subcommand};
-use noeme_cli::{Engine, eval, run_random};
+use noeme_cli::{Engine, eval, run_random, train};
 use noeme_core::Config;
 use noeme_store::ConceptStore;
 
@@ -30,8 +30,17 @@ enum Cmd {
         #[arg(long)]
         seed: Option<u64>,
         /// M0 : nombre de ticks d'octets aléatoires.
+        #[arg(long, conflicts_with = "corpus", required_unless_present = "corpus")]
+        random_bytes: Option<u64>,
+        /// Langue d'E1 à lire (fichiers d'entraînement seulement), par ex. `french`.
         #[arg(long)]
-        random_bytes: u64,
+        corpus: Option<String>,
+        /// Retirer les blancs du corpus (jeu « sans espaces » de M1).
+        #[arg(long, requires = "corpus")]
+        unspaced: bool,
+        /// Afficher le panneau d'observabilité en direct.
+        #[arg(long)]
+        tui: bool,
         /// Où écrire l'état final.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -65,11 +74,24 @@ fn main() -> anyhow::Result<()> {
         Cmd::Train {
             seed,
             random_bytes,
+            corpus,
+            unspaced,
+            tui,
             out,
         } => {
             let cfg = cfg()?;
             let seed = seed.unwrap_or(cfg.run.seed);
-            let engine = run_random(&cfg, seed, *random_bytes)?;
+            let engine = match (random_bytes, corpus) {
+                (Some(n), _) => run_random(&cfg, seed, *n)?,
+                (None, Some(lang)) => {
+                    let mut e = Engine::new(cfg, seed);
+                    if !train::train_e1(&mut e, lang, *unspaced, *tui)? {
+                        println!("arrêt demandé");
+                    }
+                    e
+                }
+                (None, None) => unreachable!("clap exige l'une des deux sources"),
+            };
             println!(
                 "ticks {}  concepts {}  hachage {:016x}",
                 engine.tick,
@@ -87,16 +109,21 @@ fn main() -> anyhow::Result<()> {
             ticks,
         } => {
             let seed = seed.unwrap_or(0);
-            let report = match milestone.to_ascii_uppercase().as_str() {
-                "M0" => eval::m0(&cli.config, seed, *ticks)?,
+            let (report, cmd) = match milestone.to_ascii_uppercase().as_str() {
+                "M0" => (
+                    eval::m0(&cli.config, seed, *ticks)?,
+                    format!(
+                        "cargo run --release -p noeme-cli -- eval m0 --seed {seed} --ticks {ticks}"
+                    ),
+                ),
+                "M1" => (
+                    eval::m1::run(&cfg()?, seed)?,
+                    format!("cargo run --release -p noeme-cli -- eval m1 --seed {seed}"),
+                ),
                 other => {
                     bail!("jalon {other} : pas encore construit (les jalons avancent dans l'ordre)")
                 }
             };
-            let cmd = format!(
-                "cargo run --release -p noeme-cli -- eval {} --seed {seed} --ticks {ticks}",
-                report.milestone
-            );
             print!("{}", report.to_markdown(&cmd));
             if !report.passed() {
                 bail!(
