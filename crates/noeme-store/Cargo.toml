@@ -1,0 +1,19 @@
+[package]
+name = "noeme-store"
+description = "Stockage des concepts : mémoire vive (M0–M6), segments mmap sur SSD (M7)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+noeme-core.workspace = true
+hashbrown.workspace = true
+smallvec.workspace = true
+serde.workspace = true
+bincode.workspace = true
+anyhow.workspace = true
+rand.workspace = true
+rand_pcg.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

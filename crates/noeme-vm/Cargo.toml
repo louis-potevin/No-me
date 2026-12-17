@@ -1,0 +1,8 @@
+[package]
+name = "noeme-vm"
+description = "Machine virtuelle des procédures et induction de programmes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

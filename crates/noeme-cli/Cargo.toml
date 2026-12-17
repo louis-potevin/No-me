@@ -1,0 +1,22 @@
+[package]
+name = "noeme-cli"
+description = "Binaire noeme : train, eval, chat, inspect, snapshot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "noeme"
+path = "src/main.rs"
+
+[dependencies]
+noeme-core.workspace = true
+noeme-store.workspace = true
+noeme-learn.workspace = true
+noeme-env.workspace = true
+anyhow.workspace = true
+bincode.workspace = true
+clap.workspace = true
+rand.workspace = true
+rand_pcg.workspace = true
+serde.workspace = true

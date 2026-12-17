@@ -1,0 +1,8 @@
+[package]
+name = "noeme-tui"
+description = "Panneau d'observabilité en direct"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

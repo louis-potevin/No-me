@@ -1,0 +1,5 @@
+/target
+/data
+/envs/data/*
+!/envs/data/.gitkeep
+*.bin

@@ -1,0 +1,8 @@
+[package]
+name = "noeme-workspace"
+description = "Espace de travail, activation, boucle de raisonnement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

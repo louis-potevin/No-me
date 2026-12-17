@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+noeme-core = { path = "crates/noeme-core" }
+noeme-store = { path = "crates/noeme-store" }
+noeme-perception = { path = "crates/noeme-perception" }
+noeme-learn = { path = "crates/noeme-learn" }
+noeme-workspace = { path = "crates/noeme-workspace" }
+noeme-vm = { path = "crates/noeme-vm" }
+noeme-credit = { path = "crates/noeme-credit" }
+noeme-gen = { path = "crates/noeme-gen" }
+noeme-env = { path = "crates/noeme-env" }
+noeme-tui = { path = "crates/noeme-tui" }
+
+hashbrown = { version = "0.15", features = ["serde"] }
+smallvec = { version = "1", features = ["serde", "union", "const_generics"] }
+serde = { version = "1", features = ["derive"] }
+bincode = { version = "2", features = ["serde"] }
+toml = "0.8"
+rand = "0.9"
+rand_pcg = { version = "0.9", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+proptest = "1"
+
+[profile.release]
+debug = 1
+
+[profile.test]
+opt-level = 2

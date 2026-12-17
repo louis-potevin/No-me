@@ -1,0 +1,8 @@
+[package]
+name = "noeme-credit"
+description = "Graphe de provenance, traces, attribution du mérite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

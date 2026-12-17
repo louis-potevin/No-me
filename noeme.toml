@@ -1,0 +1,141 @@
+# Noème — paramètres par défaut.
+# Seule source des valeurs numériques du système : aucune constante dans le code.
+# Chaque valeur renvoie à une section du cahier des charges technique.
+
+[machine]                     # « Stack technique imposée » — machine cible
+threads = 20
+ram_budget_gb = 48
+vram_budget_gb = 12
+data_dir = "data"
+archive_dir = "data/archive"
+
+[run]                         # « Boucle principale »
+seed = 0
+snapshot_every = 1_000_000    # non fixé par le document, voir DECISIONS.md (D-004)
+tui_refresh_ms = 1000
+
+[graph]                       # « Structures de données » — règles d'intégrité
+atom_count = 256
+maxn = 6
+chunk_parts = 2
+max_next = 64
+count_cap = 65_535
+emb_dim = 64
+emb_quant_scale = 127.0
+
+[perception]                  # « Module Perception »
+seg_maxn = 6
+seg_min_count = 3
+seg_vote_n = 5
+seg_threshold = 7
+seg_threshold_min = 5
+seg_threshold_max = 9
+entropy_recompute_growth = 0.10
+candidate_cap = 1_000_000
+chunk_min_count = 5
+pmi_min = 3.0
+
+[learn]                       # « Module Apprentissage local »
+lambda_mix = 0.5
+lambda_mix_min = 0.2
+lambda_mix_max = 0.8
+surprise_ema_decay = 0.99
+birth_p = 0.3
+birth_p_min = 0.1
+birth_p_max = 0.5
+consolidate_every = 100_000
+profile_min_uses = 50
+knn_k = 20
+js_max = 0.15
+class_max = 5_000
+template_extra_lengths = [1, 2]
+validation_bytes = 50_000
+emb_init_range = 0.1
+emb_eta = 0.05
+emb_eta_neg = 0.01
+forget_tau = 10_000_000.0
+forget_value_weight = 10.0
+forget_u = 0.5
+protect_class_min_members = 2
+protect_value = 0.5
+
+[workspace]                   # « Espace de travail et raisonnement par simulation »
+ws_slots = 16
+ws_candidates = 256
+act_decay = 0.7
+act_goal = 1.0
+act_goal_related = 0.5
+act_value = 0.5
+act_pred = 0.3
+goal_emb_neighbors = 8
+top_predicted = 16
+beam_width = 4
+max_steps = 256
+actions_per_state = 8
+score_partial = 2.0
+score_value = 0.5
+score_logp = 0.2
+score_steps = 0.01
+
+[vm]                          # « Concepts exécutables : VM et induction de programmes »
+int_bound = 1023
+seq_max_len = 4096
+vm_fuel = 10_000
+induce_max_examples = 8
+induce_max_len = 12
+induce_budget = 200_000
+induce_time_ms = 2000
+induce_holdout = 2
+sleep_every = 50
+sleep_min_len = 2
+sleep_max_len = 6
+sleep_min_support = 3
+sleep_max_new = 10
+
+[credit]                      # « Attribution du mérite »
+alpha = 0.1
+link_rate = 0.05
+cf_replays = 3
+cf_min_gain = 0.2
+cf_delta = 0.3
+cf_max_ms = 1000
+trace_lambda = 0.9
+trace_min = 0.01
+
+[gen]                         # « Génération : de la pensée aux mots »
+name_min = 5
+name_min_share = 0.3
+gen_beta = 2.0
+gen_gamma = 1.0
+gen_beam = 4
+gen_top_chunks = 32
+repeat_min_len = 3
+repeat_window = 64
+gen_stop_votes = 9
+gen_max_bytes = 512
+
+[env]                         # « Curriculum et environnements vérifiables »
+task_ratio = 0.3
+task_ratio_min = 0.1
+task_ratio_max = 0.7
+cycle_ticks = 10_000
+curriculum_window = 200
+curriculum_up = 0.8
+curriculum_down = 0.2
+curriculum_step = 0.1
+self_task_max_share = 0.5
+e2_train_max_digits = 3
+e2_test_min_digits = 4
+e2_test_max_digits = 8
+e3_train_max_len = 8
+e3_test_min_len = 9
+e3_test_max_len = 20
+
+[store]                       # « Stockage, cache et performances »
+record_bytes = 128
+arena_segment_gib = 1
+wal_fsync_every = 1000
+compact_garbage = 0.30
+ivf_lists = 4096
+ivf_probe = 8
+gpu_batch = 256
